@@ -109,7 +109,50 @@ function stopCamera() {
   $('toggle').textContent = 'Start camera'; status('Camera off', 'Off');
 }
 
-let stable = [], candidate = [];
+let stable = [], candidate = [], pointWasActive = false, pickedParts = [];
+const raycaster = new THREE.Raycaster();
+const pointerNdc = new THREE.Vector2();
+
+function selectMechanicalPart(clientX, clientY) {
+  if (mode !== 'mechanical') return false;
+  const canvas = $('scene');
+  const rect = canvas.getBoundingClientRect();
+  pointerNdc.set(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
+  raycaster.setFromCamera(pointerNdc, camera);
+  const hits = raycaster.intersectObject(mech.group, true);
+  let object = hits.find(hit => {
+    let node = hit.object;
+    while (node && node !== mech.group && !node.userData.partId) node = node.parent;
+    return node && node.userData.partId;
+  });
+  if (!object) return false;
+  let node = object.object;
+  while (node && node !== mech.group && !node.userData.partId) node = node.parent;
+  const id = node.userData.partId;
+  const part = mech.list().find(item => item.id === id);
+  if (!part) return false;
+  if (pickedParts.includes(id)) {
+    $('machine-status').textContent = part.label + ' is already selected. Choose another component.';
+    return true;
+  }
+  pickedParts.push(id);
+  const a = $('part-a'), b = $('part-b');
+  if (pickedParts.length === 1) {
+    a.value = id;
+    $('machine-status').textContent = 'Selected ' + part.label + '. Select a second component to connect.';
+    say('Selected ' + part.label + '. Choose another component.');
+  } else {
+    b.value = id;
+    const first = mech.list().find(item => item.id === pickedParts[0]);
+    const ok = mech.connect(pickedParts[0], id);
+    $('machine-status').textContent = ok
+      ? first.label + ' connected to ' + part.label + '.'
+      : 'Could not connect ' + first.label + ' to ' + part.label + '.';
+    say(ok ? 'Connected ' + first.label + ' to ' + part.label + '.' : 'Could not connect those components.');
+    pickedParts = [];
+  }
+  return true;
+}
 
 function track(now) {
   if (!stream || !landmarker || video.readyState < 2 || video.currentTime === seen || now - lastDetect < 45) return;
@@ -145,6 +188,12 @@ function track(now) {
     if (a.g === 'point') {
       const s = root.position.clone().project(camera);
       selected = Math.hypot((1 - a.tip.x) * 2 - 1 - s.x, 1 - a.tip.y * 2 - s.y) < 0.6;
+      if (mode === 'mechanical' && !pointWasActive) {
+        selectMechanicalPart((1 - a.tip.x) * innerWidth, a.tip.y * innerHeight);
+      }
+      pointWasActive = true;
+    } else {
+      pointWasActive = false;
     }
     if (selected && prev && prev.g === a.g) {
       const dx = a.x - prev.x, dy = a.y - prev.y;
@@ -280,6 +329,9 @@ function refreshParts() {
   $('machine-status').textContent = items.length + ' components · ' + mech.connectionCount + ' connections';
 }
 $('add-part').onclick = () => { const p = mech.addPart($('part-type').value); refreshParts(); say('Added ' + p.type + '.'); };
+$('scene').addEventListener('click', e => {
+  if (mode === 'mechanical') selectMechanicalPart(e.clientX, e.clientY);
+});
 $('connect-parts').onclick = () => {
   const ok = mech.connect($('part-a').value, $('part-b').value);
   $('machine-status').textContent = ok ? 'Components connected.' : 'Choose two different, unconnected components.';
