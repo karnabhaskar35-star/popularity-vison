@@ -75,6 +75,13 @@ export function createMechanical(THREE) {
     const col = (parts.size % 3) - 1, row = Math.floor(parts.size / 3);
     made.root.position.set(col * 1.85, 0, row * 1.7);
     made.root.userData.partId = id;
+    // Match the opacity convention used by the scene's mode-fade animation.
+    made.root.traverse(o => {
+      if (o.material) {
+        o.userData.base = o.material.opacity ?? 1;
+        o.material.transparent = true;
+      }
+    });
     group.add(made.root);
     const part = { id, type, root: made.root, rotor: made.rotor, axis: made.axis, phase: 0 };
     parts.set(id, part);
@@ -85,7 +92,8 @@ export function createMechanical(THREE) {
     const A = parts.get(a), B = parts.get(b);
     if (!A || !B || A === B || links.some(x => (x.a === a && x.b === b) || (x.a === b && x.b === a))) return false;
     const points = [A.root.position.clone(), B.root.position.clone()];
-    const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(points), new THREE.LineBasicMaterial({ color: 0x38c9ff }));
+    const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(points), new THREE.LineBasicMaterial({ color: 0x38c9ff, transparent: true, opacity: 1 }));
+    line.userData.base = 1;
     group.add(line); links.push({ a, b, line }); return true;
   }
 
