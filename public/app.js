@@ -8,8 +8,8 @@ const $ = id => document.getElementById(id);
 const renderer = new THREE.WebGLRenderer({ canvas: $('scene'), antialias: false, powerPreference: 'high-performance' });
 renderer.setPixelRatio(1);
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 100); camera.position.z = 8;
-function resize() { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.position.z = Math.max(8, 5.2 / camera.aspect); camera.updateProjectionMatrix(); }
+const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 100); camera.position.set(7, 3.2, 8); camera.lookAt(0, 0, 0);
+function resize() { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.position.set(Math.max(6.5, 5.2 / camera.aspect), 3.2, 8); camera.lookAt(0, 0, 0); camera.updateProjectionMatrix(); }
 addEventListener('resize', resize); resize();
 
 const add = { transparent: true, blending: THREE.AdditiveBlending, depthWrite: false };
