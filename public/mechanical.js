@@ -1,0 +1,57 @@
+export function createMechanical(THREE) {
+  const group = new THREE.Group();
+  const parts = new Map(), links = [];
+  let serial = 0, running = false, elapsed = 0;
+  const metal = new THREE.MeshStandardMaterial({ color: 0x9da9b8, metalness: .82, roughness: .28 });
+  const dark = new THREE.MeshStandardMaterial({ color: 0x303b4b, metalness: .7, roughness: .35 });
+  const accent = new THREE.MeshStandardMaterial({ color: 0x36b9ff, metalness: .55, roughness: .25, emissive: 0x06233a });
+  const floor = new THREE.GridHelper(12, 24, 0x31516c, 0x172638);
+  floor.position.y = -1.35; group.add(floor);
+  function gearMesh(radius=.65) {
+    const g = new THREE.Group();
+    const disk = new THREE.Mesh(new THREE.CylinderGeometry(radius*.82, radius*.82, .18, 48), metal); g.add(disk);
+    for (let i=0;i<16;i++) { const tooth = new THREE.Mesh(new THREE.BoxGeometry(radius*.28,.2,radius*.19), metal); const a=i*Math.PI/8; tooth.position.set(Math.cos(a)*radius*.9,0,Math.sin(a)*radius*.9); tooth.rotation.y=-a; g.add(tooth); }
+    const hub = new THREE.Mesh(new THREE.CylinderGeometry(radius*.22,radius*.22,.25,24), accent); g.add(hub);
+    return g;
+  }
+  function make(type) {
+    const root = new THREE.Group(); let rotor = null;
+    if(type==='gear') { rotor=gearMesh(); root.add(rotor); }
+    else if(type==='shaft') { rotor=new THREE.Group(); const rod=new THREE.Mesh(new THREE.CylinderGeometry(.13,.13,1.8,24),metal); rod.rotation.z=Math.PI/2; rotor.add(rod); root.add(rotor); }
+    else if(type==='bearing') { const ring=new THREE.Mesh(new THREE.TorusGeometry(.48,.13,12,40),metal); root.add(ring); const inner=new THREE.Mesh(new THREE.TorusGeometry(.25,.055,10,32),accent); root.add(inner); }
+    else if(type==='motor') { const casing=new THREE.Mesh(new THREE.CylinderGeometry(.42,.42,.9,32),dark); casing.rotation.z=Math.PI/2; root.add(casing); rotor=new THREE.Group(); const axle=new THREE.Mesh(new THREE.CylinderGeometry(.12,.12,1.25,20),accent); axle.rotation.z=Math.PI/2; rotor.add(axle); root.add(rotor); }
+    else if(type==='pulley') { rotor=new THREE.Group(); const wheel=new THREE.Mesh(new THREE.TorusGeometry(.55,.13,12,40),metal); rotor.add(wheel); const hub=new THREE.Mesh(new THREE.CylinderGeometry(.2,.2,.25,24),accent); rotor.add(hub); root.add(rotor); }
+    return {root,rotor};
+  }
+  function addPart(type) {
+    if(!['gear','shaft','bearing','motor','pulley'].includes(type)) return null;
+    const id='part-'+(++serial), {root,rotor}=make(type);
+    const col=(parts.size%3)-1, row=Math.floor(parts.size/3);
+    root.position.set(col*2.05,0,row*1.8);
+    root.userData.partId=id; group.add(root);
+    const part={id,type,root,rotor,phase:0}; parts.set(id,part);
+    return part;
+  }
+  function connect(a,b) {
+    const A=parts.get(a), B=parts.get(b);
+    if(!A||!B||A===B||links.some(x=>(x.a===a&&x.b===b)||(x.a===b&&x.b===a))) return false;
+    const points=[A.root.position.clone(),B.root.position.clone()];
+    const line=new THREE.Line(new THREE.BufferGeometry().setFromPoints(points),new THREE.LineBasicMaterial({color:0x38c9ff}));
+    group.add(line); links.push({a,b,line}); return true;
+  }
+  function test(value) { running=value; return running; }
+  function update(dt) {
+    if(!running) return;
+    elapsed+=dt;
+    for(const p of parts.values()) {
+      if(p.rotor) p.rotor.rotation.y += dt*(p.type==='motor'?3:1.5);
+    }
+    // Meshed gears connected directly rotate in opposite directions.
+    for(const link of links) {
+      const a=parts.get(link.a), b=parts.get(link.b);
+      if(a?.type==='gear'&&b?.type==='gear'&&a.rotor&&b.rotor) b.rotor.rotation.y = -a.rotor.rotation.y;
+    }
+  }
+  function list() { return [...parts.values()].map(p=>({id:p.id,label:p.type+' '+p.id.replace('part-','')})); }
+  return {group,addPart,connect,test,update,list,get running(){return running;},get connectionCount(){return links.length;}};
+}
