@@ -187,6 +187,21 @@ const about = { mechanical: 'Mechanical Lab: add gears, shafts, bearings, motors
 
 function command(t) {
   const raw = t.trim();
+  const normalized = raw.toLowerCase().replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+  // Handle workspace phrases locally before the general AI handler.
+  if ((/\b(open|show|enter|launch|go to)\b.*\b(work ?space|mechanical lab|machine workspace)\b/.test(normalized)) || (/\b(work ?space|mechanical lab)\b/.test(normalized) && /\b(open|show|enter|launch)\b/.test(normalized))) {
+    setMode('mechanical');
+    say('Mechanical workspace opened. You can say add a gear, set speed to 120 RPM, or start simulation.');
+    return;
+  }
+  const quickAdd = normalized.match(/\b(add|place|create)\s+(?:a |an )?(gear|shaft|bearing|motor|pulley)\b/);
+  if (quickAdd) {
+    setMode('mechanical');
+    const part = mech.addPart(quickAdd[2]);
+    refreshParts();
+    say(part ? 'Added ' + part.type + ' to the workspace.' : 'I could not add that component.');
+    return;
+  }
   const openWorkspace = /^(?:please )?(?:open|show|enter) (?:the )?(?:mechanical )?workspace[.! ]*$/i.test(raw);
   if (openWorkspace) { setMode('mechanical'); say('Mechanical workspace opened. Say add a gear, set speed to 120 RPM, or start simulation.'); return; }
 
