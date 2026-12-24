@@ -174,6 +174,8 @@ function loop(now) {
     m.userData.pulse?.scale.setScalar(2.4 + Math.sin(now / 400) * 0.25);
   }
   mech.update(dt);
+  const metrics=mech.metrics();
+  $('machine-rpm').textContent='Gear speed: '+metrics.rpm+' RPM · '+(metrics.running?'RUNNING':'STOPPED');
   renderer.render(scene, camera);
   frames++; if (now - since > 1000) { fps = Math.round(frames * 1000 / (now - since)); $('fps').textContent = fps; frames = 0; since = now; }
 }
@@ -184,19 +186,30 @@ play();
 const about = { mechanical: 'Mechanical Lab: add gears, shafts, bearings, motors and pulleys, connect components, then run a visual motion test.', orb: 'A red energy core: a glowing centre with orbit rings and particles.', blue: 'The blue energy core, the same structure in blue.', body: 'A stylised point-cloud skeleton with skull, spine, ribs and limbs. It is not medically accurate.', field: 'A spatial particle field.' };
 
 function command(t) {
-  if (handle(t)) return;
-  t = t.toLowerCase(); const done = [];
+  const raw = t.trim();
+  const openWorkspace = /^(?:please )?(?:open|show|enter) (?:the )?(?:mechanical )?workspace[.! ]*$/i.test(raw);
+  if (openWorkspace) { setMode('mechanical'); say('Mechanical workspace opened. Say add a gear, set speed to 120 RPM, or start simulation.'); return; }
+
+  const addMatch = raw.match(/^(?:please )?(?:add|place|create) (?:a |an )?(gear|shaft|bearing|motor|pulley)[.! ]*$/i);
+  if (addMatch) { setMode('mechanical'); const p=mech.addPart(addMatch[1].toLowerCase()); refreshParts(); say(p ? 'Added '+p.type+' to the workspace.' : 'Could not add that component.'); return; }
+
+  const speedMatch = raw.match(/^(?:please )?(?:set|change) (?:the )?(?:gear )?speed to (\\d+(?:\\.\\d+)?) ?rpm[.! ]*$/i)
+    || raw.match(/^(?:please )?(?:set|change) (?:the )?rpm to (\\d+(?:\\.\\d+)?)[.! ]*$/i);
+  if (speedMatch) { setMode('mechanical'); const rpm=mech.setSpeed(Number(speedMatch[1])); $('machine-rpm').textContent='Target gear speed: '+rpm+' RPM'; say('Gear speed set to '+rpm+' RPM.'); return; }
+
+  if (/^(?:please )?(?:start|run) (?:the )?(?:machine|simulation|test)[.! ]*$/i.test(raw)) { setMode('mechanical'); mech.test(true); $('test-machine').textContent='Stop simulation'; say('Simulation started at '+mech.metrics().rpm+' RPM.'); return; }
+  if (/^(?:please )?(?:stop|pause) (?:the )?(?:machine|simulation|test)[.! ]*$/i.test(raw)) { mech.test(false); $('test-machine').textContent='Run simulation'; say('Simulation paused.'); return; }
+
+  if (handle(raw)) return;
+  t = raw.toLowerCase(); const done = [];
   const pick = /mechanical|machine|engineering|gear|motor|pulley|bearing|shaft/.test(t) ? 'mechanical' : /skeleton|anatomy|human/.test(t) ? 'body' : /blue/.test(t) ? 'blue' : /red|orb|sphere/.test(t) ? 'orb' : /particle/.test(t) ? 'field' : null;
   if (pick) { setMode(pick); done.push('Switched mode.'); }
-  if (mode === 'mechanical' && /add (a )?(gear|shaft|bearing|motor|pulley)/.test(t)) { const type=t.match(/(gear|shaft|bearing|motor|pulley)/)[1]; const p=mech.addPart(type); refreshParts(); done.push('Added '+type+'.'); }
-  if (mode === 'mechanical' && /connect/.test(t)) done.push('Choose two components in the Mechanical Lab and press Connect components.');
-  if (mode === 'mechanical' && /test|run machine|start machine/.test(t)) { mech.test(true); $('test-machine').textContent='Stop test'; done.push('Visual machine test running.'); }
   if (/bigger|larger|enlarge/.test(t)) { scaleBy(1.25); done.push('Made it bigger.'); }
   if (/smaller|shrink/.test(t)) { scaleBy(0.8); done.push('Made it smaller.'); }
   if (/rotate|spin|turn/.test(t)) { goal.ry += Math.PI / 2; done.push('Rotated it.'); }
   if (/reset|cent(er|re)/.test(t)) { reset(); done.push('Reset.'); }
   if (/explain|what/.test(t)) done.push(about[mode]);
-  say(done.join(' ') || 'Not a supported command. Try “open mechanical lab”, “add a gear”, “test machine”, “bigger” or “rotate”.');
+  say(done.join(' ') || 'Not a supported command. Try “open workspace”, “add a gear”, “set speed to 120 RPM”, or “start simulation”.');
 }
 
 function refreshParts() {
@@ -217,7 +230,7 @@ $('connect-parts').onclick = () => {
 };
 $('test-machine').onclick = () => {
   mech.test(!mech.running);
-  $('test-machine').textContent = mech.running ? 'Stop test' : 'Run test';
+  $('test-machine').textContent = mech.running ? 'Stop simulation' : 'Run simulation';
   $('machine-status').textContent = mech.running ? 'Visual motion test running.' : 'Test paused.';
 };
 
