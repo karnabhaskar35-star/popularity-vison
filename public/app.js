@@ -2,6 +2,7 @@
 import { FilesetResolver, HandLandmarker } from 'vision';
 import { handle, initVoice, stopVoice, say, startVoice } from './assistant.js';
 import { classify } from './gestures.js';
+import { createMechanical } from './mechanical.js';
 
 const $ = id => document.getElementById(id);
 const renderer = new THREE.WebGLRenderer({ canvas: $('scene'), antialias: false, powerPreference: 'high-performance' });
@@ -51,7 +52,7 @@ function body() {
   return new THREE.Group().add(points(list, 0x72e6ff, 0.05));
 }
 
-const models = { orb: core(0xff2b45), blue: core(0x2b8cff), body: body(), field: new THREE.Group().add(points(shell(1000, 0.4, 3.5), 0xc9d6ff, 0.07)) };
+const mech = createMechanical(THREE);\nconst models = { mechanical: mech.group, orb: core(0xff2b45), blue: core(0x2b8cff), body: body(), field: new THREE.Group().add(points(shell(1000, 0.4, 3.5), 0xc9d6ff, 0.07)) };
 const root = new THREE.Group(), dust = points(shell(350, 4, 14), 0x8d95a3, 0.05, 0.5);
 scene.add(root, dust);
 for (const m of Object.values(models)) { m.traverse(o => o.material && (o.userData.base = o.material.opacity)); m.userData.w = 0; root.add(m); }
@@ -63,7 +64,18 @@ const scaleBy = f => size = THREE.MathUtils.clamp(size * f, 0.4, 2.5);
 function setMode(m) {
   mode = m;
   document.documentElement.style.setProperty('--accent', m === 'orb' ? '#ff3b4e' : '#2b8cff');
-  document.querySelectorAll('[data-mode]').forEach(b => b.setAttribute('aria-pressed', b.dataset.mode === m));
+  function refreshParts() {
+  const items=mech.list(), a=$('part-a'), b=$('part-b'), oldA=a.value, oldB=b.value;
+  a.innerHTML=b.innerHTML='';
+  for(const p of items) for(const s of [a,b]) { const o=document.createElement('option'); o.value=p.id; o.textContent=p.label; s.append(o); }
+  if(items.some(p=>p.id===oldA)) a.value=oldA;
+  if(items.some(p=>p.id===oldB)) b.value=oldB;
+  $('machine-status').textContent=items.length+' components · '+mech.connectionCount+' connections';
+}
+$('add-part').onclick=()=>{const p=mech.addPart($('part-type').value);refreshParts();say('Added '+p.type+'.');};
+$('connect-parts').onclick=()=>{const ok=mech.connect($('part-a').value,$('part-b').value);$('machine-status').textContent=ok?'Components connected.':'Choose two different, unconnected components.';say(ok?'Components connected.':'Could not connect those components.');};
+$('test-machine').onclick=()=>{mech.test(!mech.running);$('test-machine').textContent=mech.running?'Stop test':'Run test';$('machine-status').textContent=mech.running?'Visual motion test running.':'Test paused.';};
+document.querySelectorAll('[data-mode]').forEach(b => b.setAttribute('aria-pressed', b.dataset.mode === m));
 }
 
 function reset() { size = 1; Object.assign(goal, { x: 0, y: 0, rx: 0, ry: 0, rz: 0 }); }
@@ -167,29 +179,32 @@ function loop(now) {
     m.visible = w > 0.01;
     m.scale.setScalar(0.8 + 0.2 * w);
     m.traverse(o => { if (o.material) o.material.opacity = o.userData.base * w; if (o.userData.spin) o.rotateY(o.userData.spin * dt); });
-    if (name !== 'body') m.rotation.y += dt * 0.08;
+    if (name !== 'body' && name !== 'mechanical') m.rotation.y += dt * 0.08;
     m.userData.pulse?.scale.setScalar(2.4 + Math.sin(now / 400) * 0.25);
   }
-  renderer.render(scene, camera);
+  mech.update(dt);\n  renderer.render(scene, camera);
   frames++; if (now - since > 1000) { fps = Math.round(frames * 1000 / (now - since)); $('fps').textContent = fps; frames = 0; since = now; }
 }
 
 const play = () => { if (!frame) { last = since = performance.now(); frame = requestAnimationFrame(loop); } };
 play();
 
-const about = { orb: 'A red energy core: a glowing centre with orbit rings and particles.', blue: 'The blue energy core, the same structure in blue.', body: 'A stylised point-cloud skeleton with skull, spine, ribs and limbs. It is not medically accurate.', field: 'A spatial particle field.' };
+const about = { mechanical: 'Mechanical Lab: add gears, shafts, bearings, motors and pulleys, connect components, then run a visual motion test.', orb: 'A red energy core: a glowing centre with orbit rings and particles.', blue: 'The blue energy core, the same structure in blue.', body: 'A stylised point-cloud skeleton with skull, spine, ribs and limbs. It is not medically accurate.', field: 'A spatial particle field.' };
 
 function command(t) {
   if (handle(t)) return;
   t = t.toLowerCase(); const done = [];
-  const pick = /skeleton|anatomy|human/.test(t) ? 'body' : /blue/.test(t) ? 'blue' : /red|orb|sphere/.test(t) ? 'orb' : /particle/.test(t) ? 'field' : null;
+  const pick = /mechanical|machine|engineering|gear|motor|pulley|bearing|shaft/.test(t) ? 'mechanical' : /skeleton|anatomy|human/.test(t) ? 'body' : /blue/.test(t) ? 'blue' : /red|orb|sphere/.test(t) ? 'orb' : /particle/.test(t) ? 'field' : null;
   if (pick) { setMode(pick); done.push('Switched mode.'); }
+  if (mode === 'mechanical' && /add (a )?(gear|shaft|bearing|motor|pulley)/.test(t)) { const type=t.match(/(gear|shaft|bearing|motor|pulley)/)[1]; const p=mech.addPart(type); refreshParts(); done.push('Added '+type+'.'); }
+  if (mode === 'mechanical' && /connect/.test(t)) done.push('Choose two components in the Mechanical Lab and press Connect components.');
+  if (mode === 'mechanical' && /test|run machine|start machine/.test(t)) { mech.test(true); $('test-machine').textContent='Stop test'; done.push('Visual machine test running.'); }
   if (/bigger|larger|enlarge/.test(t)) { scaleBy(1.25); done.push('Made it bigger.'); }
   if (/smaller|shrink/.test(t)) { scaleBy(0.8); done.push('Made it smaller.'); }
   if (/rotate|spin|turn/.test(t)) { goal.ry += Math.PI / 2; done.push('Rotated it.'); }
   if (/reset|cent(er|re)/.test(t)) { reset(); done.push('Reset.'); }
   if (/explain|what/.test(t)) done.push(about[mode]);
-  say(done.join(' ') || 'Not a supported command. Try “blue”, “skeleton”, “bigger”, “rotate” or “explain”.');
+  say(done.join(' ') || 'Not a supported command. Try “open mechanical lab”, “add a gear”, “test machine”, “bigger” or “rotate”.');
 }
 
 document.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => setMode(b.dataset.mode));
