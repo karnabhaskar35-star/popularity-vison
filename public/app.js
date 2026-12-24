@@ -334,23 +334,44 @@ function command(t) {
   if (/bigger|larger|enlarge/.test(clean)) { scaleBy(1.25); done.push('Made it bigger.'); }
   if (/smaller|shrink/.test(clean)) { scaleBy(0.8); done.push('Made it smaller.'); }
   if (/rotate|spin|turn/.test(clean)) { goal.ry += Math.PI / 2; done.push('Rotated it.'); }
-  if (/reset|cent(er|re)/.test(clean)) { reset(); done.push('Reset.'); }
+  if (/\b(?:clear|remove all|new assembly|start over|start again|restart workspace)\b/.test(clean)) { mech.clearAll(); pickedParts = []; refreshParts(); $('test-machine').textContent = 'Run simulation'; $('machine-rpm').textContent = 'Gear speed: 0 RPM'; done.push('Workspace cleared. Ready for a new assembly.'); }
+  else if (/\bremove (?:the )?(gear|shaft|bearing|motor|pulley)\s*(\d+)\b/.test(clean)) { const match = clean.match(/\bremove (?:the )?(gear|shaft|bearing|motor|pulley)\s*(\d+)\b/); const item = mech.list().find(p => p.label === match[1] + ' ' + match[2]); if (item) { mech.removePart(item.id); pickedParts = pickedParts.filter(x => x !== item.id); refreshParts(); done.push('Removed ' + item.label + '.'); } else done.push('I could not find that component.'); }
+  else if (/reset|cent(er|re)/.test(clean)) { reset(); done.push('Reset.'); }
   if (/explain|what/.test(clean)) done.push(about[mode]);
   say(done.join(' ') || 'Not a supported command. Try open workspace, add a gear, add a shaft, set speed to 120 RPM, or start simulation.');
 }
 function refreshParts() {
-  const items = mech.list(), a = $('part-a'), b = $('part-b'), oldA = a.value, oldB = b.value;
-  a.innerHTML = ''; b.innerHTML = '';
-  for (const p of items) for (const select of [a, b]) {
+  const items = mech.list(), a = $('part-a'), b = $('part-b'), remove = $('remove-part'), oldA = a.value, oldB = b.value, oldRemove = remove.value;
+  a.innerHTML = ''; b.innerHTML = ''; remove.innerHTML = '';
+  for (const p of items) for (const select of [a, b, remove]) {
     const option = document.createElement('option'); option.value = p.id; option.textContent = p.label; select.append(option);
   }
   if (items.some(p => p.id === oldA)) a.value = oldA;
   else if (items.length) a.value = items[0].id;
   if (items.some(p => p.id === oldB)) b.value = oldB;
   else if (items.length > 1) b.value = items[1].id;
+  if (items.some(p => p.id === oldRemove)) remove.value = oldRemove;
+  else if (items.length) remove.value = items[items.length - 1].id;
+  $('remove-component').disabled = !items.length;
+  $('clear-components').disabled = !items.length;
+  $('connect-parts').disabled = items.length < 2;
   $('machine-status').textContent = items.length + ' components · ' + mech.connectionCount + ' connections';
 }
 $('add-part').onclick = () => { const p = mech.addPart($('part-type').value); refreshParts(); say('Added ' + p.type + '.'); };
+$('remove-component').onclick = () => {
+  const id = $('remove-part').value, item = mech.list().find(p => p.id === id);
+  if (!item) return;
+  mech.removePart(id); pickedParts = pickedParts.filter(x => x !== id);
+  refreshParts(); $('machine-status').textContent = 'Removed ' + item.label + '.';
+  say('Removed ' + item.label + '.');
+};
+$('clear-components').onclick = () => {
+  mech.clearAll(); pickedParts = []; refreshParts();
+  $('test-machine').textContent = 'Run simulation';
+  $('machine-rpm').textContent = 'Gear speed: 0 RPM';
+  $('machine-status').textContent = 'Workspace cleared. Add components to start a new assembly.';
+  say('Workspace cleared. Ready for a new assembly.');
+};
 $('scene').addEventListener('click', e => {
   if (mode === 'mechanical') selectMechanicalPart(e.clientX, e.clientY);
 });
