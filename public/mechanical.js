@@ -161,7 +161,7 @@ export function createMechanical(THREE) {
     const motor = A.type === 'motor' ? A : B.type === 'motor' ? B : null;
     if (motor) {
       const driven = motor === A ? B : A;
-      driven.root.position.set(motor.root.position.x + (motor === A ? 1.38 : -1.38),
+      driven.root.position.set(motor.root.position.x + 1.38,
         motor.root.position.y, motor.root.position.z);
       return;
     }
