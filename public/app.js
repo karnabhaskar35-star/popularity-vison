@@ -168,7 +168,7 @@ function track(now) {
     return { g: stable[i] || 'none', x: 1 - at.x, y: at.y, tip: p[8] };
   });
   $('cursor').hidden = !list.length;
-  if (!list.length) { stable = []; candidate = []; prev = two = null; $('gesture').textContent = 'None'; return; }
+  if (!list.length) { stable = []; candidate = []; prev = two = null; pointWasActive = false; $('gesture').textContent = 'None'; return; }
   const [a, b] = list, held = list.some(h => h.g === 'fist');
   $('cursor').style.left = (1 - a.tip.x) * innerWidth + 'px'; $('cursor').style.top = a.tip.y * innerHeight + 'px';
   let label = list.map(h => h.g).join(' + ');
@@ -243,6 +243,12 @@ function command(t) {
   const normalized = raw.toLowerCase().replace(/[^a-z0-9. ]/g, ' ').replace(/\s+/g, ' ').trim();
   const clean = normalized.replace(/[. ]+$/g, '');
 
+  const spokenNumbers = clean.replace(/\b(one|first)\b/g, '1').replace(/\b(two|second)\b/g, '2')
+    .replace(/\b(three|third)\b/g, '3').replace(/\b(four|fourth)\b/g, '4')
+    .replace(/\b(five|fifth)\b/g, '5').replace(/\b(six|sixth)\b/g, '6')
+    .replace(/\b(seven|seventh)\b/g, '7').replace(/\b(eight|eighth)\b/g, '8')
+    .replace(/\b(nine|ninth)\b/g, '9').replace(/\b(ten|tenth)\b/g, '10');
+
   // Route all mechanical workspace commands locally; never send them to Gemini.
   // Any mention of the in-page workspace is a local navigation command.
   // Do not require speech recognition to preserve the verb "open".
@@ -261,7 +267,23 @@ function command(t) {
     return;
   }
 
-  const connectMatch = clean.match(/\bconnect\s+(?:the\s+)?(gear|shaft|bearing|motor|pulley)\s*(\d+)\s+to\s+(?:the\s+)?(gear|shaft|bearing|motor|pulley)\s*(\d+)\b/);
+  if (/\bconnect\s+(?:the\s+)?(?:selected|these)\s+components\b/.test(clean)) {
+    setMode('mechanical');
+    if (pickedParts.length !== 2) {
+      say('Select two components by clicking them or pointing at them, then say connect selected components.');
+      return;
+    }
+    const [firstId, secondId] = pickedParts;
+    const items = mech.list();
+    const first = items.find(p => p.id === firstId), second = items.find(p => p.id === secondId);
+    const ok = mech.connect(firstId, secondId);
+    refreshParts();
+    say(ok ? 'Connected ' + first.label + ' to ' + second.label + '.' : 'Those components are already connected.');
+    pickedParts = [];
+    return;
+  }
+
+  const connectMatch = spokenNumbers.match(/\bconnect\s+(?:the\s+)?(gear|shaft|bearing|motor|pulley)\s*(\d+)\s+to\s+(?:the\s+)?(gear|shaft|bearing|motor|pulley)\s*(\d+)\b/);
   if (connectMatch) {
     setMode('mechanical');
     const items = mech.list();
