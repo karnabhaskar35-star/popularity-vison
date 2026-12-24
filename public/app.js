@@ -1,4 +1,4 @@
-﻿import * as THREE from 'three';
+import * as THREE from 'three';
 import { FilesetResolver, HandLandmarker } from 'vision';
 import { handle, initVoice, stopVoice, say, startVoice } from './assistant.js';
 import { classify } from './gestures.js';
@@ -186,47 +186,64 @@ play();
 const about = { mechanical: 'Mechanical Lab: add gears, shafts, bearings, motors and pulleys, connect components, then run a visual motion test.', orb: 'A red energy core: a glowing centre with orbit rings and particles.', blue: 'The blue energy core, the same structure in blue.', body: 'A stylised point-cloud skeleton with skull, spine, ribs and limbs. It is not medically accurate.', field: 'A spatial particle field.' };
 
 function command(t) {
-  const raw = t.trim();
-  const normalized = raw.toLowerCase().replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
-  // Handle workspace phrases locally before the general AI handler.
-  if ((/\b(open|show|enter|launch|go to)\b.*\b(work ?space|mechanical lab|machine workspace)\b/.test(normalized)) || (/\b(work ?space|mechanical lab)\b/.test(normalized) && /\b(open|show|enter|launch)\b/.test(normalized))) {
+  const raw = String(t || '').trim();
+  const normalized = raw.toLowerCase().replace(/[^a-z0-9. ]/g, ' ').replace(/\s+/g, ' ').trim();
+  const clean = normalized.replace(/[. ]+$/g, '');
+
+  // Route all mechanical workspace commands locally; never send them to Gemini.
+  if (/\b(?:open|show|enter|launch|switch to|go to)\b.*\b(?:workspace|mechanical lab|machine workspace)\b/.test(clean) ||
+      /\b(?:workspace|mechanical lab)\b.*\b(?:open|show|enter)\b/.test(clean)) {
     setMode('mechanical');
-    say('Mechanical workspace opened. You can say add a gear, set speed to 120 RPM, or start simulation.');
+    say('Mechanical workspace opened. Say add a gear, add a shaft, add a bearing, add a motor, add a pulley, or start simulation.');
     return;
   }
-  const quickAdd = normalized.match(/\b(add|place|create)\s+(?:a |an )?(gear|shaft|bearing|motor|pulley)\b/);
-  if (quickAdd) {
+
+  const addMatch = clean.match(/\b(?:add|place|create|insert)\s+(?:(?:a|an|the|new)\s+)*(gear|shaft|bearing|motor|pulley)\b/);
+  if (addMatch) {
     setMode('mechanical');
-    const part = mech.addPart(quickAdd[2]);
+    const part = mech.addPart(addMatch[1]);
     refreshParts();
     say(part ? 'Added ' + part.type + ' to the workspace.' : 'I could not add that component.');
     return;
   }
-  const openWorkspace = /^(?:please )?(?:open|show|enter) (?:the )?(?:mechanical )?workspace[.! ]*$/i.test(raw);
-  if (openWorkspace) { setMode('mechanical'); say('Mechanical workspace opened. Say add a gear, set speed to 120 RPM, or start simulation.'); return; }
 
-  const addMatch = raw.match(/^(?:please )?(?:add|place|create) (?:a |an )?(gear|shaft|bearing|motor|pulley)[.! ]*$/i);
-  if (addMatch) { setMode('mechanical'); const p=mech.addPart(addMatch[1].toLowerCase()); refreshParts(); say(p ? 'Added '+p.type+' to the workspace.' : 'Could not add that component.'); return; }
+  const speedMatch = clean.match(/\b(?:set|change)\s+(?:the\s+)?(?:gear\s+)?speed\s+to\s+(\d+(?:\.\d+)?)\s*rpm\b/) ||
+    clean.match(/\b(?:set|change)\s+(?:the\s+)?rpm\s+to\s+(\d+(?:\.\d+)?)\b/);
+  if (speedMatch) {
+    setMode('mechanical');
+    const rpm = mech.setSpeed(Number(speedMatch[1]));
+    $('machine-rpm').textContent = 'Target gear speed: ' + rpm + ' RPM';
+    say('Gear speed set to ' + rpm + ' RPM.');
+    return;
+  }
 
-  const speedMatch = raw.match(/^(?:please )?(?:set|change) (?:the )?(?:gear )?speed to (\\d+(?:\\.\\d+)?) ?rpm[.! ]*$/i)
-    || raw.match(/^(?:please )?(?:set|change) (?:the )?rpm to (\\d+(?:\\.\\d+)?)[.! ]*$/i);
-  if (speedMatch) { setMode('mechanical'); const rpm=mech.setSpeed(Number(speedMatch[1])); $('machine-rpm').textContent='Target gear speed: '+rpm+' RPM'; say('Gear speed set to '+rpm+' RPM.'); return; }
-
-  if (/^(?:please )?(?:start|run) (?:the )?(?:machine|simulation|test)[.! ]*$/i.test(raw)) { setMode('mechanical'); mech.test(true); $('test-machine').textContent='Stop simulation'; say('Simulation started at '+mech.metrics().rpm+' RPM.'); return; }
-  if (/^(?:please )?(?:stop|pause) (?:the )?(?:machine|simulation|test)[.! ]*$/i.test(raw)) { mech.test(false); $('test-machine').textContent='Run simulation'; say('Simulation paused.'); return; }
+  if (/\b(?:start|run|begin|launch)\s+(?:the\s+)?(?:machine|simulation|test)\b/.test(clean) ||
+      /\b(?:start|run)\s+(?:the\s+)?gears?\b/.test(clean)) {
+    setMode('mechanical');
+    mech.test(true);
+    $('test-machine').textContent = 'Stop simulation';
+    say('Simulation started at ' + mech.metrics().rpm + ' RPM.');
+    return;
+  }
+  if (/\b(?:stop|pause)\s+(?:the\s+)?(?:machine|simulation|test|gears?)\b/.test(clean)) {
+    setMode('mechanical');
+    mech.test(false);
+    $('test-machine').textContent = 'Run simulation';
+    say('Simulation paused.');
+    return;
+  }
 
   if (handle(raw)) return;
-  t = raw.toLowerCase(); const done = [];
-  const pick = /mechanical|machine|engineering|gear|motor|pulley|bearing|shaft/.test(t) ? 'mechanical' : /skeleton|anatomy|human/.test(t) ? 'body' : /blue/.test(t) ? 'blue' : /red|orb|sphere/.test(t) ? 'orb' : /particle/.test(t) ? 'field' : null;
+  const done = [];
+  const pick = /mechanical|machine|engineering|gear|motor|pulley|bearing|shaft/.test(clean) ? 'mechanical' : /skeleton|anatomy|human/.test(clean) ? 'body' : /blue/.test(clean) ? 'blue' : /red|orb|sphere/.test(clean) ? 'orb' : /particle/.test(clean) ? 'field' : null;
   if (pick) { setMode(pick); done.push('Switched mode.'); }
-  if (/bigger|larger|enlarge/.test(t)) { scaleBy(1.25); done.push('Made it bigger.'); }
-  if (/smaller|shrink/.test(t)) { scaleBy(0.8); done.push('Made it smaller.'); }
-  if (/rotate|spin|turn/.test(t)) { goal.ry += Math.PI / 2; done.push('Rotated it.'); }
-  if (/reset|cent(er|re)/.test(t)) { reset(); done.push('Reset.'); }
-  if (/explain|what/.test(t)) done.push(about[mode]);
-  say(done.join(' ') || 'Not a supported command. Try “open workspace”, “add a gear”, “set speed to 120 RPM”, or “start simulation”.');
+  if (/bigger|larger|enlarge/.test(clean)) { scaleBy(1.25); done.push('Made it bigger.'); }
+  if (/smaller|shrink/.test(clean)) { scaleBy(0.8); done.push('Made it smaller.'); }
+  if (/rotate|spin|turn/.test(clean)) { goal.ry += Math.PI / 2; done.push('Rotated it.'); }
+  if (/reset|cent(er|re)/.test(clean)) { reset(); done.push('Reset.'); }
+  if (/explain|what/.test(clean)) done.push(about[mode]);
+  say(done.join(' ') || 'Not a supported command. Try open workspace, add a gear, add a shaft, set speed to 120 RPM, or start simulation.');
 }
-
 function refreshParts() {
   const items = mech.list(), a = $('part-a'), b = $('part-b'), oldA = a.value, oldB = b.value;
   a.innerHTML = ''; b.innerHTML = '';
