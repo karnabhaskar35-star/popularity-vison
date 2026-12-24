@@ -174,6 +174,10 @@ function loop(now) {
     m.userData.pulse?.scale.setScalar(2.4 + Math.sin(now / 400) * 0.25);
   }
   mech.update(dt);
+  // Components added after startup need their own initial opacity value.
+  mech.group.traverse(o => {
+    if (o.material && o.userData.base == null) o.userData.base = o.material.opacity ?? 1;
+  });
   const metrics=mech.metrics();
   $('machine-rpm').textContent='Gear speed: '+metrics.rpm+' RPM · '+(metrics.running?'RUNNING':'STOPPED');
   renderer.render(scene, camera);
@@ -205,6 +209,24 @@ function command(t) {
     const part = mech.addPart(addMatch[1]);
     refreshParts();
     say(part ? 'Added ' + part.type + ' to the workspace.' : 'I could not add that component.');
+    return;
+  }
+
+  const connectMatch = clean.match(/\bconnect\s+(?:the\s+)?(gear|shaft|bearing|motor|pulley)\s*(\d+)\s+to\s+(?:the\s+)?(gear|shaft|bearing|motor|pulley)\s*(\d+)\b/);
+  if (connectMatch) {
+    setMode('mechanical');
+    const items = mech.list();
+    const findPart = (type, number) => items.find(p => p.label.toLowerCase() === type + ' ' + number);
+    const first = findPart(connectMatch[1], connectMatch[2]);
+    const second = findPart(connectMatch[3], connectMatch[4]);
+    if (!first || !second) {
+      say('I could not find both components. Add them first, then say connect gear 1 to shaft 1.');
+      return;
+    }
+    const ok = mech.connect(first.id, second.id);
+    refreshParts();
+    $('machine-status').textContent = ok ? 'Components connected.' : 'Those components are already connected, or you selected the same component.';
+    say(ok ? 'Connected ' + first.label + ' to ' + second.label + '.' : 'Those components are already connected, or you selected the same component.');
     return;
   }
 
@@ -252,7 +274,9 @@ function refreshParts() {
     const option = document.createElement('option'); option.value = p.id; option.textContent = p.label; select.append(option);
   }
   if (items.some(p => p.id === oldA)) a.value = oldA;
+  else if (items.length) a.value = items[0].id;
   if (items.some(p => p.id === oldB)) b.value = oldB;
+  else if (items.length > 1) b.value = items[1].id;
   $('machine-status').textContent = items.length + ' components · ' + mech.connectionCount + ' connections';
 }
 $('add-part').onclick = () => { const p = mech.addPart($('part-type').value); refreshParts(); say('Added ' + p.type + '.'); };
