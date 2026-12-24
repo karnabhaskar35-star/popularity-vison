@@ -98,7 +98,8 @@ export function createMechanical(THREE) {
     const line = new THREE.Line(geometry, material);
     line.userData.base = 1;
     group.add(line);
-    links.push({ a, b, line, support, ratio: support ? 0 : ratioFor(A, B) });
+    const jointType = support ? 'bearing-support' : A.type === 'gear' && B.type === 'gear' ? 'gear-mesh' : A.type === 'pulley' && B.type === 'pulley' ? 'belt-drive' : 'shaft-coupling';
+    links.push({ a, b, line, support, jointType, ratio: support ? 0 : ratioFor(A, B) });
     return true;
   }
 
@@ -116,15 +117,14 @@ export function createMechanical(THREE) {
 
     // Each disconnected assembly gets a driver. Motors take priority;
     // if there is no motor, its first rotating component is the test driver.
-    for (const seed of seeds) {
-      if (visited.has(seed.id)) continue;
+    const walkAssembly = seed => {
       const queue = [{ part: seed, ratio: 1 }];
       visited.add(seed.id);
       while (queue.length) {
         const current = queue.shift();
         if (current.part.rotor) motion.set(current.part.id, current.ratio);
         for (const link of links) {
-          if (link.support) continue; // bearings support an axle but do not transmit torque
+          if (link.support) continue;
           let nextId, edgeRatio;
           if (link.a === current.part.id) { nextId = link.b; edgeRatio = link.ratio; }
           else if (link.b === current.part.id) { nextId = link.a; edgeRatio = link.ratio; }
@@ -136,6 +136,11 @@ export function createMechanical(THREE) {
           queue.push({ part: next, ratio: current.ratio * edgeRatio });
         }
       }
+    };
+    for (const seed of drivers) if (!visited.has(seed.id)) walkAssembly(seed);
+    // Standalone disconnected assemblies can still be tested independently.
+    for (const seed of [...parts.values()].filter(p => p.rotor)) {
+      if (!visited.has(seed.id)) walkAssembly(seed);
     }
     return motion;
   }
@@ -174,7 +179,8 @@ export function createMechanical(THREE) {
       targetRPM: Math.round(targetRPM),
       gears: [...parts.values()].filter(p => p.type === 'gear').length,
       connections: links.length,
-      powered: rotating.filter(p => p.rpm !== 0).length
+      powered: rotating.filter(p => p.rpm !== 0).length,
+      joints: links.reduce((counts, link) => { counts[link.jointType] = (counts[link.jointType] || 0) + 1; return counts; }, {})
     };
   }
 
