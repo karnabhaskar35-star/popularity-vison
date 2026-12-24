@@ -72,7 +72,7 @@ function createRecognition() {
         // Now process the user's actual command.
         if (awaitingCommand) {
           awaitingCommand = false;
-          onText?.(transcript);
+          dispatchVoiceCommand(transcript);
           return;
         }
 
@@ -121,6 +121,17 @@ function createRecognition() {
   }
 
   return true;
+}
+
+function dispatchVoiceCommand(transcript) {
+  const text = String(transcript || '').trim();
+  // Speech recognition may split "workspace" into "work space".
+  // Normalize either form before the app's local command router sees it.
+  if (/\bwork\s*space\b|\bmechanical\s+lab\b|\bmachine\s+workspace\b/i.test(text)) {
+    onText?.('open workspace');
+    return;
+  }
+  onText?.(text);
 }
 
 function hear() {
