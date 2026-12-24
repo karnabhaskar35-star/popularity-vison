@@ -52,7 +52,8 @@ function body() {
   return new THREE.Group().add(points(list, 0x72e6ff, 0.05));
 }
 
-const mech = createMechanical(THREE);\nconst models = { mechanical: mech.group, orb: core(0xff2b45), blue: core(0x2b8cff), body: body(), field: new THREE.Group().add(points(shell(1000, 0.4, 3.5), 0xc9d6ff, 0.07)) };
+const mech = createMechanical(THREE);
+const models = { mechanical: mech.group, orb: core(0xff2b45), blue: core(0x2b8cff), body: body(), field: new THREE.Group().add(points(shell(1000, 0.4, 3.5), 0xc9d6ff, 0.07)) };
 const root = new THREE.Group(), dust = points(shell(350, 4, 14), 0x8d95a3, 0.05, 0.5);
 scene.add(root, dust);
 for (const m of Object.values(models)) { m.traverse(o => o.material && (o.userData.base = o.material.opacity)); m.userData.w = 0; root.add(m); }
@@ -64,18 +65,8 @@ const scaleBy = f => size = THREE.MathUtils.clamp(size * f, 0.4, 2.5);
 function setMode(m) {
   mode = m;
   document.documentElement.style.setProperty('--accent', m === 'orb' ? '#ff3b4e' : '#2b8cff');
-  function refreshParts() {
-  const items=mech.list(), a=$('part-a'), b=$('part-b'), oldA=a.value, oldB=b.value;
-  a.innerHTML=b.innerHTML='';
-  for(const p of items) for(const s of [a,b]) { const o=document.createElement('option'); o.value=p.id; o.textContent=p.label; s.append(o); }
-  if(items.some(p=>p.id===oldA)) a.value=oldA;
-  if(items.some(p=>p.id===oldB)) b.value=oldB;
-  $('machine-status').textContent=items.length+' components · '+mech.connectionCount+' connections';
-}
-$('add-part').onclick=()=>{const p=mech.addPart($('part-type').value);refreshParts();say('Added '+p.type+'.');};
-$('connect-parts').onclick=()=>{const ok=mech.connect($('part-a').value,$('part-b').value);$('machine-status').textContent=ok?'Components connected.':'Choose two different, unconnected components.';say(ok?'Components connected.':'Could not connect those components.');};
-$('test-machine').onclick=()=>{mech.test(!mech.running);$('test-machine').textContent=mech.running?'Stop test':'Run test';$('machine-status').textContent=mech.running?'Visual motion test running.':'Test paused.';};
-document.querySelectorAll('[data-mode]').forEach(b => b.setAttribute('aria-pressed', b.dataset.mode === m));
+  $('mechanical-tools').hidden = m !== 'mechanical';
+  document.querySelectorAll('[data-mode]').forEach(b => b.setAttribute('aria-pressed', b.dataset.mode === m));
 }
 
 function reset() { size = 1; Object.assign(goal, { x: 0, y: 0, rx: 0, ry: 0, rz: 0 }); }
@@ -182,7 +173,8 @@ function loop(now) {
     if (name !== 'body' && name !== 'mechanical') m.rotation.y += dt * 0.08;
     m.userData.pulse?.scale.setScalar(2.4 + Math.sin(now / 400) * 0.25);
   }
-  mech.update(dt);\n  renderer.render(scene, camera);
+  mech.update(dt);
+  renderer.render(scene, camera);
   frames++; if (now - since > 1000) { fps = Math.round(frames * 1000 / (now - since)); $('fps').textContent = fps; frames = 0; since = now; }
 }
 
@@ -206,6 +198,28 @@ function command(t) {
   if (/explain|what/.test(t)) done.push(about[mode]);
   say(done.join(' ') || 'Not a supported command. Try “open mechanical lab”, “add a gear”, “test machine”, “bigger” or “rotate”.');
 }
+
+function refreshParts() {
+  const items = mech.list(), a = $('part-a'), b = $('part-b'), oldA = a.value, oldB = b.value;
+  a.innerHTML = ''; b.innerHTML = '';
+  for (const p of items) for (const select of [a, b]) {
+    const option = document.createElement('option'); option.value = p.id; option.textContent = p.label; select.append(option);
+  }
+  if (items.some(p => p.id === oldA)) a.value = oldA;
+  if (items.some(p => p.id === oldB)) b.value = oldB;
+  $('machine-status').textContent = items.length + ' components · ' + mech.connectionCount + ' connections';
+}
+$('add-part').onclick = () => { const p = mech.addPart($('part-type').value); refreshParts(); say('Added ' + p.type + '.'); };
+$('connect-parts').onclick = () => {
+  const ok = mech.connect($('part-a').value, $('part-b').value);
+  $('machine-status').textContent = ok ? 'Components connected.' : 'Choose two different, unconnected components.';
+  say(ok ? 'Components connected.' : 'Could not connect those components.');
+};
+$('test-machine').onclick = () => {
+  mech.test(!mech.running);
+  $('test-machine').textContent = mech.running ? 'Stop test' : 'Run test';
+  $('machine-status').textContent = mech.running ? 'Visual motion test running.' : 'Test paused.';
+};
 
 document.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => setMode(b.dataset.mode));
 $('ask').onsubmit = e => { e.preventDefault(); command($('text').value); $('text').value = ''; };
