@@ -33,7 +33,7 @@ export function createMechanical(THREE) {
     if (type === 'gear') {
       rotor = gearMesh();
       rotor.rotation.x = Math.PI / 2;
-      axis = 'z';
+      axis = 'y';
       root.add(rotor);
     } else if (type === 'shaft') {
       rotor = new THREE.Group();
