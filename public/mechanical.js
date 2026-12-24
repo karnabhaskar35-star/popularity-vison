@@ -63,6 +63,10 @@ export function createMechanical(THREE) {
     } else if (type === 'shaft') {
       rotor = new THREE.Group();
       rotor.add(cylinderX(.105, 2.25, metal, 24));
+      // A longitudinal keyway makes shaft rotation visibly readable.
+      const shaftKey = new THREE.Mesh(new THREE.BoxGeometry(1.75, .025, .035), accent);
+      shaftKey.position.set(0, .112, 0);
+      rotor.add(shaftKey);
       rotor.add(cylinderX(.17, .22, accent, 24));
       root.add(rotor);
     } else if (type === 'bearing') {
@@ -85,6 +89,11 @@ export function createMechanical(THREE) {
       // Output shaft protrudes from the drive end and physically meets the driven hub.
       rotor.add(cylinderX(.115, 1.55, accent, 24)).position.x = .85;
       rotor.add(cylinderX(.19, .14, metal, 24)).position.x = 1.38;
+      // Contrasting radial index mark shows the motor output shaft turning.
+      const motorIndex = new THREE.Mesh(new THREE.BoxGeometry(.72, .035, .045), 0);
+      motorIndex.material = accent;
+      motorIndex.position.set(.88, .135, 0);
+      rotor.add(motorIndex);
       root.add(rotor);
     } else if (type === 'pulley') {
       rotor = new THREE.Group();
@@ -92,6 +101,14 @@ export function createMechanical(THREE) {
       rim.rotation.y = Math.PI / 2; rotor.add(rim);
       rotor.add(cylinderX(.2, .32, accent, 32));
       const web = cylinderX(.42, .12, dark, 40); rotor.add(web);
+      // Six radial spokes make pulley rotation obvious instead of appearing static.
+      for (let i = 0; i < 6; i++) {
+        const spoke = new THREE.Mesh(new THREE.BoxGeometry(.055, .42, .055), accent);
+        const angle = i * Math.PI / 3;
+        spoke.position.set(0, Math.cos(angle) * .23, Math.sin(angle) * .23);
+        spoke.rotation.x = -angle;
+        rotor.add(spoke);
+      }
       root.add(rotor);
     }
     return { root, rotor, axis: 'x' };
