@@ -191,8 +191,9 @@ function command(t) {
   const clean = normalized.replace(/[. ]+$/g, '');
 
   // Route all mechanical workspace commands locally; never send them to Gemini.
-  if (/\b(?:open|show|enter|launch|switch to|go to)\b.*\b(?:workspace|mechanical lab|machine workspace)\b/.test(clean) ||
-      /\b(?:workspace|mechanical lab)\b.*\b(?:open|show|enter)\b/.test(clean)) {
+  // Any mention of the in-page workspace is a local navigation command.
+  // Do not require speech recognition to preserve the verb "open".
+  if (/\b(?:workspace|mechanical lab|machine workspace)\b/.test(clean)) {
     setMode('mechanical');
     say('Mechanical workspace opened. Say add a gear, add a shaft, add a bearing, add a motor, add a pulley, or start simulation.');
     return;
