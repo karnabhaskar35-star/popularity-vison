@@ -188,6 +188,27 @@ export function createMechanical(THREE) {
     return true;
   }
 
+  function removePart(id) {
+    const part = parts.get(id);
+    if (!part) return false;
+    group.remove(part.root);
+    part.root.traverse(o => {
+      o.geometry?.dispose?.();
+    });
+    for (let i = links.length - 1; i >= 0; i--) {
+      if (links[i].a === id || links[i].b === id) links.splice(i, 1);
+    }
+    parts.delete(id);
+    return true;
+  }
+
+  function clearAll() {
+    running = false;
+    for (const id of [...parts.keys()]) removePart(id);
+    serial = 0;
+    return true;
+  }
+
   function test(value) { running = !!value; return running; }
   function setSpeed(rpm) {
     targetRPM = THREE.MathUtils.clamp(Number(rpm) || 0, 0, 3000);
@@ -261,7 +282,7 @@ export function createMechanical(THREE) {
   }
 
   return {
-    group, addPart, connect, test, setSpeed, metrics, update, list,
+    group, addPart, connect, removePart, clearAll, test, setSpeed, metrics, update, list,
     get running() { return running; },
     get connectionCount() { return links.length; }
   };
