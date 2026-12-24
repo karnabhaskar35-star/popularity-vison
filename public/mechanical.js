@@ -11,52 +11,90 @@ export function createMechanical(THREE) {
   const metal = new THREE.MeshStandardMaterial({ color: 0x9da9b8, metalness: .82, roughness: .28 });
   const dark = new THREE.MeshStandardMaterial({ color: 0x303b4b, metalness: .7, roughness: .35 });
   const accent = new THREE.MeshStandardMaterial({ color: 0x36b9ff, metalness: .55, roughness: .25, emissive: 0x06233a });
+  const rubber = new THREE.MeshStandardMaterial({ color: 0x171d27, metalness: .12, roughness: .72 });
   const floor = new THREE.GridHelper(12, 24, 0x31516c, 0x172638);
   floor.position.y = -1.35; group.add(floor);
 
-  function gearMesh(radius = .65) {
-    const g = new THREE.Group();
-    g.add(new THREE.Mesh(new THREE.CylinderGeometry(radius * .82, radius * .82, .18, 48), metal));
-    for (let i = 0; i < 16; i++) {
-      const tooth = new THREE.Mesh(new THREE.BoxGeometry(radius * .28, .2, radius * .19), metal);
-      const a = i * Math.PI / 8;
-      tooth.position.set(Math.cos(a) * radius * .9, 0, Math.sin(a) * radius * .9);
-      tooth.rotation.y = -a; g.add(tooth);
+  // Every rotating component now uses the same X-axis shaft convention.
+  function cylinderX(radius, length, material, segments = 32) {
+    const mesh = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, length, segments), material);
+    mesh.rotation.z = Math.PI / 2;
+    return mesh;
+  }
+
+  function gearMesh(radius = .62) {
+    const gear = new THREE.Group();
+    gear.add(cylinderX(radius * .82, .18, metal, 48));
+    for (let i = 0; i < 20; i++) {
+      const a = i * Math.PI * 2 / 20;
+      const tooth = new THREE.Mesh(new THREE.BoxGeometry(.2, .19, .17), metal);
+      tooth.position.set(0, Math.cos(a) * radius * .91, Math.sin(a) * radius * .91);
+      tooth.rotation.x = a;
+      gear.add(tooth);
     }
-    g.add(new THREE.Mesh(new THREE.CylinderGeometry(radius * .22, radius * .22, .25, 24), accent));
-    return g;
+    // The raised hub is the actual mounting interface for a shaft.
+    gear.add(cylinderX(.22, .42, accent, 32));
+    return gear;
+  }
+
+  function bearingMesh() {
+    const bearing = new THREE.Group();
+    const outer = new THREE.Mesh(new THREE.TorusGeometry(.48, .115, 16, 48), metal);
+    outer.rotation.y = Math.PI / 2;
+    bearing.add(outer);
+    const inner = new THREE.Mesh(new THREE.TorusGeometry(.245, .075, 14, 40), accent);
+    inner.rotation.y = Math.PI / 2;
+    bearing.add(inner);
+    const ballGeo = new THREE.SphereGeometry(.075, 14, 12);
+    for (let i = 0; i < 10; i++) {
+      const a = i * Math.PI * 2 / 10;
+      const ball = new THREE.Mesh(ballGeo, metal);
+      ball.position.set(0, Math.cos(a) * .36, Math.sin(a) * .36);
+      bearing.add(ball);
+    }
+    return bearing;
   }
 
   function make(type) {
     const root = new THREE.Group();
-    let rotor = null, axis = 'z';
+    let rotor = null;
     if (type === 'gear') {
-      rotor = gearMesh(); rotor.rotation.x = Math.PI / 2; axis = 'y'; root.add(rotor);
+      rotor = gearMesh(); root.add(rotor);
     } else if (type === 'shaft') {
       rotor = new THREE.Group();
-      const rod = new THREE.Mesh(new THREE.CylinderGeometry(.13, .13, 1.8, 24), metal);
-      rod.rotation.z = Math.PI / 2; rotor.add(rod); axis = 'x'; root.add(rotor);
+      rotor.add(cylinderX(.105, 2.25, metal, 24));
+      rotor.add(cylinderX(.17, .22, accent, 24));
+      root.add(rotor);
     } else if (type === 'bearing') {
-      root.add(new THREE.Mesh(new THREE.TorusGeometry(.48, .13, 12, 40), metal));
-      root.add(new THREE.Mesh(new THREE.TorusGeometry(.25, .055, 10, 32), accent));
-      const ballGeo = new THREE.SphereGeometry(.075, 12, 10);
-      for (let i = 0; i < 8; i++) {
-        const a = i * Math.PI / 4, ball = new THREE.Mesh(ballGeo, accent);
-        ball.position.set(Math.cos(a) * .36, Math.sin(a) * .36, 0); root.add(ball);
-      }
+      // A bearing is a stationary outer race with an inner race and rolling elements.
+      root.add(bearingMesh());
     } else if (type === 'motor') {
-      const casing = new THREE.Mesh(new THREE.CylinderGeometry(.42, .42, .9, 32), dark);
-      casing.rotation.z = Math.PI / 2; root.add(casing);
+      const casing = cylinderX(.43, 1.05, dark, 40);
+      root.add(casing);
+      // End caps and cooling ribs make the motor body read as a motor, not a loose cylinder.
+      root.add(cylinderX(.445, .09, metal, 40)).position.x = -.53;
+      root.add(cylinderX(.445, .09, metal, 40)).position.x = .53;
+      for (let i = 0; i < 10; i++) {
+        const rib = new THREE.Mesh(new THREE.BoxGeometry(.72, .045, .045), metal);
+        const a = i * Math.PI * 2 / 10;
+        rib.position.set(0, Math.cos(a) * .42, Math.sin(a) * .42);
+        rib.rotation.x = a;
+        root.add(rib);
+      }
       rotor = new THREE.Group();
-      const axle = new THREE.Mesh(new THREE.CylinderGeometry(.12, .12, 1.25, 20), accent);
-      axle.rotation.z = Math.PI / 2; rotor.add(axle); axis = 'x'; root.add(rotor);
+      // Output shaft protrudes from the drive end and physically meets the driven hub.
+      rotor.add(cylinderX(.115, .78, accent, 24)).position.x = .82;
+      rotor.add(cylinderX(.18, .12, metal, 24)).position.x = 1.18;
+      root.add(rotor);
     } else if (type === 'pulley') {
       rotor = new THREE.Group();
-      rotor.add(new THREE.Mesh(new THREE.TorusGeometry(.55, .13, 12, 40), metal));
-      rotor.add(new THREE.Mesh(new THREE.CylinderGeometry(.2, .2, .25, 24), accent));
-      axis = 'z'; root.add(rotor);
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(.55, .12, 16, 48), metal);
+      rim.rotation.y = Math.PI / 2; rotor.add(rim);
+      rotor.add(cylinderX(.2, .32, accent, 32));
+      const web = cylinderX(.42, .12, dark, 40); rotor.add(web);
+      root.add(rotor);
     }
-    return { root, rotor, axis };
+    return { root, rotor, axis: 'x' };
   }
 
   function addPart(type) {
@@ -76,9 +114,52 @@ export function createMechanical(THREE) {
   }
 
   function isBearing(part) { return part.type === 'bearing'; }
+
+  function positionJoint(A, B) {
+    const a = A.root.position, b = B.root.position;
+    // Gear teeth mesh on parallel X axes, with their pitch circles tangent.
+    if (A.type === 'gear' && B.type === 'gear') {
+      b.set(a.x, a.y + 1.20, a.z);
+      return;
+    }
+    // Bearings are supports: their bore is centered on the shaft, never used as a drive link.
+    if (isBearing(A) || isBearing(B)) {
+      const bearing = isBearing(A) ? A : B;
+      const supported = bearing === A ? B : A;
+      if (supported.type === 'shaft') {
+        bearing.root.position.copy(supported.root.position);
+      } else if (supported.type === 'motor') {
+        bearing.root.position.set(supported.root.position.x + 1.02, supported.root.position.y, supported.root.position.z);
+      } else if (supported.type === 'gear') {
+        bearing.root.position.set(supported.root.position.x - .52, supported.root.position.y, supported.root.position.z);
+      } else {
+        bearing.root.position.copy(supported.root.position);
+      }
+      return;
+    }
+    // A gear is mounted concentrically on a shaft; motor couplings are coaxial.
+    if (A.type === 'gear' && B.type === 'shaft' || A.type === 'shaft' && B.type === 'gear') {
+      const shaft = A.type === 'shaft' ? A : B;
+      const gear = shaft === A ? B : A;
+      gear.root.position.set(shaft.root.position.x + .58, shaft.root.position.y, shaft.root.position.z);
+      return;
+    }
+    if (A.type === 'pulley' && B.type === 'pulley') {
+      b.set(a.x, a.y + 1.42, a.z);
+      return;
+    }
+    const motor = A.type === 'motor' ? A : B.type === 'motor' ? B : null;
+    if (motor) {
+      const driven = motor === A ? B : A;
+      driven.root.position.set(motor.root.position.x + (motor === A ? 1.42 : -1.42),
+        motor.root.position.y, motor.root.position.z);
+      return;
+    }
+    // Default shaft/coupling joint: align the X axes and bring hubs together.
+    b.set(a.x + 1.2, a.y, a.z);
+  }
+
   function ratioFor(a, b) {
-    // A meshing gear pair reverses direction. Shafts, motors and pulleys
-    // joined by a coupling/belt use the same direction.
     if (a.type === 'gear' && b.type === 'gear') return -1;
     return 1;
   }
@@ -87,19 +168,13 @@ export function createMechanical(THREE) {
     const A = parts.get(a), B = parts.get(b);
     if (!A || !B || A === B ||
         links.some(x => (x.a === a && x.b === b) || (x.a === b && x.b === a))) return false;
-
+    positionJoint(A, B);
     const support = isBearing(A) || isBearing(B);
-    const points = [A.root.position.clone(), B.root.position.clone()];
-    const geometry = new THREE.BufferGeometry().setFromPoints(points);
-    const material = new THREE.LineBasicMaterial({
-      color: support ? 0xf0b84b : 0x38c9ff,
-      transparent: true, opacity: 1
-    });
-    const line = new THREE.Line(geometry, material);
-    line.userData.base = 1;
-    group.add(line);
-    const jointType = support ? 'bearing-support' : A.type === 'gear' && B.type === 'gear' ? 'gear-mesh' : A.type === 'pulley' && B.type === 'pulley' ? 'belt-drive' : 'shaft-coupling';
-    links.push({ a, b, line, support, jointType, ratio: support ? 0 : ratioFor(A, B) });
+    const jointType = support ? 'bearing-support' :
+      A.type === 'gear' && B.type === 'gear' ? 'gear-mesh' :
+      A.type === 'pulley' && B.type === 'pulley' ? 'belt-drive' : 'shaft-coupling';
+    // Connections are represented by physically aligned component geometry, not floating lines.
+    links.push({ a, b, support, jointType, ratio: support ? 0 : ratioFor(A, B) });
     return true;
   }
 
@@ -114,9 +189,6 @@ export function createMechanical(THREE) {
     const drivers = [...parts.values()].filter(p => p.type === 'motor' && p.rotor);
     const seeds = drivers.length ? drivers : [...parts.values()].filter(p => p.rotor);
     const visited = new Set();
-
-    // Each disconnected assembly gets a driver. Motors take priority;
-    // if there is no motor, its first rotating component is the test driver.
     const walkAssembly = seed => {
       const queue = [{ part: seed, ratio: 1 }];
       visited.add(seed.id);
@@ -138,7 +210,6 @@ export function createMechanical(THREE) {
       }
     };
     for (const seed of drivers) if (!visited.has(seed.id)) walkAssembly(seed);
-    // Standalone disconnected assemblies can still be tested independently.
     for (const seed of [...parts.values()].filter(p => p.rotor)) {
       if (!visited.has(seed.id)) walkAssembly(seed);
     }
@@ -146,18 +217,7 @@ export function createMechanical(THREE) {
   }
 
   function update(dt) {
-    // Keep connector endpoints attached to moving component positions.
-    for (const link of links) {
-      const A = parts.get(link.a), B = parts.get(link.b);
-      if (!A || !B) continue;
-      const p = link.line.geometry.attributes.position;
-      p.setXYZ(0, A.root.position.x, A.root.position.y, A.root.position.z);
-      p.setXYZ(1, B.root.position.x, B.root.position.y, B.root.position.z);
-      p.needsUpdate = true;
-      link.line.geometry.computeBoundingSphere();
-    }
     if (!running) return;
-
     const motion = buildMotionMap();
     const baseAngularSpeed = targetRPM * Math.PI * 2 / 60;
     for (const part of parts.values()) {
@@ -166,7 +226,7 @@ export function createMechanical(THREE) {
       part.rpm = targetRPM * ratio;
       if (ratio !== 0) {
         part.phase += baseAngularSpeed * ratio * dt;
-        part.rotor.rotation[part.axis] = part.phase;
+        part.rotor.rotation.x = part.phase;
       }
     }
   }
