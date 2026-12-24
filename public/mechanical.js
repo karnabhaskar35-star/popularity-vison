@@ -83,8 +83,8 @@ export function createMechanical(THREE) {
       }
       rotor = new THREE.Group();
       // Output shaft protrudes from the drive end and physically meets the driven hub.
-      rotor.add(cylinderX(.115, .78, accent, 24)).position.x = .82;
-      rotor.add(cylinderX(.18, .12, metal, 24)).position.x = 1.18;
+      rotor.add(cylinderX(.115, 1.55, accent, 24)).position.x = .85;
+      rotor.add(cylinderX(.19, .14, metal, 24)).position.x = 1.38;
       root.add(rotor);
     } else if (type === 'pulley') {
       rotor = new THREE.Group();
@@ -110,6 +110,16 @@ export function createMechanical(THREE) {
     group.add(made.root);
     const part = { id, type, root: made.root, rotor: made.rotor, axis: made.axis, phase: 0, rpm: 0 };
     parts.set(id, part);
+
+    // Build a sensible starter assembly automatically as matching parts are added:
+    // motor + gear share the output shaft; a bearing is placed as a shaft support.
+    const existing = [...parts.values()].filter(p => p !== part);
+    let mate = null;
+    if (type === 'gear') mate = existing.find(p => p.type === 'motor') || existing.find(p => p.type === 'shaft');
+    else if (type === 'motor') mate = existing.find(p => p.type === 'gear') || existing.find(p => p.type === 'shaft');
+    else if (type === 'bearing') mate = existing.find(p => p.type === 'shaft') || existing.find(p => p.type === 'gear') || existing.find(p => p.type === 'motor');
+    else if (type === 'shaft') mate = existing.find(p => p.type === 'motor') || existing.find(p => p.type === 'gear');
+    if (mate) connect(mate.id, part.id);
     return part;
   }
 
@@ -129,9 +139,9 @@ export function createMechanical(THREE) {
       if (supported.type === 'shaft') {
         bearing.root.position.copy(supported.root.position);
       } else if (supported.type === 'motor') {
-        bearing.root.position.set(supported.root.position.x + 1.02, supported.root.position.y, supported.root.position.z);
+        bearing.root.position.set(supported.root.position.x + 1.92, supported.root.position.y, supported.root.position.z);
       } else if (supported.type === 'gear') {
-        bearing.root.position.set(supported.root.position.x - .52, supported.root.position.y, supported.root.position.z);
+        bearing.root.position.set(supported.root.position.x + .62, supported.root.position.y, supported.root.position.z);
       } else {
         bearing.root.position.copy(supported.root.position);
       }
@@ -151,7 +161,7 @@ export function createMechanical(THREE) {
     const motor = A.type === 'motor' ? A : B.type === 'motor' ? B : null;
     if (motor) {
       const driven = motor === A ? B : A;
-      driven.root.position.set(motor.root.position.x + (motor === A ? 1.42 : -1.42),
+      driven.root.position.set(motor.root.position.x + (motor === A ? 1.38 : -1.38),
         motor.root.position.y, motor.root.position.z);
       return;
     }
