@@ -1,5 +1,8 @@
 export function createMechanical(THREE) {
   const group = new THREE.Group();
+  group.add(new THREE.AmbientLight(0xffffff, 1.15));
+  const keyLight = new THREE.DirectionalLight(0xffffff, 2.2); keyLight.position.set(4, 6, 8); group.add(keyLight);
+  const fillLight = new THREE.DirectionalLight(0x5aaeff, 1.1); fillLight.position.set(-5, 2, -4); group.add(fillLight);
   const parts = new Map(), links = [];
   let serial = 0, running = false, elapsed = 0;
   const metal = new THREE.MeshStandardMaterial({ color: 0x9da9b8, metalness: .82, roughness: .28 });
@@ -16,7 +19,7 @@ export function createMechanical(THREE) {
   }
   function make(type) {
     const root = new THREE.Group(); let rotor = null;
-    if(type==='gear') { rotor=gearMesh(); root.add(rotor); }
+    if(type==='gear') { rotor=gearMesh(); rotor.rotation.x=Math.PI/2; root.add(rotor); }
     else if(type==='shaft') { rotor=new THREE.Group(); const rod=new THREE.Mesh(new THREE.CylinderGeometry(.13,.13,1.8,24),metal); rod.rotation.z=Math.PI/2; rotor.add(rod); root.add(rotor); }
     else if(type==='bearing') { const ring=new THREE.Mesh(new THREE.TorusGeometry(.48,.13,12,40),metal); root.add(ring); const inner=new THREE.Mesh(new THREE.TorusGeometry(.25,.055,10,32),accent); root.add(inner); }
     else if(type==='motor') { const casing=new THREE.Mesh(new THREE.CylinderGeometry(.42,.42,.9,32),dark); casing.rotation.z=Math.PI/2; root.add(casing); rotor=new THREE.Group(); const axle=new THREE.Mesh(new THREE.CylinderGeometry(.12,.12,1.25,20),accent); axle.rotation.z=Math.PI/2; rotor.add(axle); root.add(rotor); }
@@ -44,12 +47,12 @@ export function createMechanical(THREE) {
     if(!running) return;
     elapsed+=dt;
     for(const p of parts.values()) {
-      if(p.rotor) p.rotor.rotation.y += dt*(p.type==='motor'?3:1.5);
+      if(p.rotor) { if(p.type==='gear') p.rotor.rotation.z += dt*1.5; else p.rotor.rotation.y += dt*(p.type==='motor'?3:1.5); }
     }
     // Meshed gears connected directly rotate in opposite directions.
     for(const link of links) {
       const a=parts.get(link.a), b=parts.get(link.b);
-      if(a?.type==='gear'&&b?.type==='gear'&&a.rotor&&b.rotor) b.rotor.rotation.y = -a.rotor.rotation.y;
+      if(a?.type==='gear'&&b?.type==='gear'&&a.rotor&&b.rotor) b.rotor.rotation.z = -a.rotor.rotation.z;
     }
   }
   function list() { return [...parts.values()].map(p=>({id:p.id,label:p.type+' '+p.id.replace('part-','')})); }
